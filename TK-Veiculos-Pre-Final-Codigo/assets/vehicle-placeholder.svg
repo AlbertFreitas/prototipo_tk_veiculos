@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500">
+  <rect width="800" height="500" fill="#eceef0"/>
+  <g fill="none" stroke="#87909a" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M240 278v-57l32-64h256l32 64v57M240 221h320M260 278v28m280-28v28M275 251h35m180 0h35M228 278h344"/>
+  </g>
+  <text x="400" y="365" text-anchor="middle" font-family="Arial,sans-serif" font-size="24" fill="#66707a">Foto ainda não cadastrada</text>
+</svg>

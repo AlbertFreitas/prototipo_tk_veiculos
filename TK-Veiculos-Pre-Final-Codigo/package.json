@@ -1,0 +1,13 @@
+{
+  "name": "tk-veiculos-prototipo",
+  "version": "0.9.0",
+  "private": true,
+  "type": "module",
+  "description": "Pré-final funcional TK Veículos: dono, operação e vitrine",
+  "scripts": {
+    "dev": "node server.mjs",
+    "start": "node server.mjs",
+    "build": "node build.mjs",
+    "test": "node --test tests/domain.test.mjs"
+  }
+}

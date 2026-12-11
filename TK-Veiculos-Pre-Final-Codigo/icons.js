@@ -1,0 +1,32 @@
+// Small, consistent outline icons. SVGs are local; no third-party runtime.
+const paths={
+ wallet:'<path d="M20 8V5a2 2 0 0 0-2-2H5a3 3 0 0 0 0 6h15v11H5a3 3 0 0 1-3-3V6"/><path d="M16 12h6v5h-6z"/>',
+ car:'<path d="m5 7 2-4h10l2 4 2 3v8H3v-8zM3 10h18M6 18v3m12-3v3M6 14h2m8 0h2"/>',
+ store:'<path d="M3 10v11h18V10M2 10l2-7h16l2 7M8 10v11m8-11v11M2 10q3 4 6 0 4 4 8 0 3 4 6 0"/>',
+ search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',
+ plus:'<path d="M12 5v14M5 12h14"/>',
+ close:'<path d="m6 6 12 12M6 18 18 6"/>',
+ down:'<path d="m6 9 6 6 6-6"/>',
+ heart:'<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0l-1 1-1-1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/>',
+ message:'<path d="M21 11.5a9 9 0 1 1-16.5-5A9 9 0 0 1 21 11.5Z"/><path d="m4 16-2 6 6-2M8 7c0 5 4 9 8 9l1-3-3-1-1 2-3-3 2-1-1-3Z"/>',
+ calendar:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/>',
+ clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+ tune:'<path d="M4 5h16M4 12h16M4 19h16M8 3v4m8 3v4M9 17v4"/>',
+ edit:'<path d="m15 4 5 5M3 21l5-1L21 7l-5-5L3 15z"/>',
+ check:'<path d="m5 12 4 4L19 6"/>',
+ download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',
+ eye:'<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+ info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-11v1"/>',
+ settings:'<path d="m9 3-1 3-3 1-2 4 2 3v4l4 3 3-1 3 1 4-3v-4l2-3-2-4-3-1-1-3z"/><circle cx="12" cy="12" r="3"/>',
+ copy:'<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V3H3v13h5"/>',
+ image:'<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="1"/><path d="m3 16 5-5 4 4 4-5 5 6"/>',
+ fuel:'<path d="M4 21V4h10v17M4 10h10M2 21h14M14 12h3v5a2 2 0 0 0 4 0V8l-4-4"/>',
+ speed:'<path d="M3 17a9 9 0 1 1 18 0M6 17h12M12 14l4-6"/>',
+ gear:'<path d="M6 3v8h12V3M12 11v10M6 15v6M6 3H4m2 0h2M18 3h-2m2 0h2M12 21h-2m2 0h2"/>',
+ reset:'<path d="M3 11a9 9 0 1 1 2 7M3 3v8h8"/>',
+ file:'<path d="M14 2H4v20h16V8zM14 2v6h6M8 12h8M8 16h8"/>',
+ chevron:'<path d="m9 5 7 7-7 7"/>',
+ external:'<path d="M14 3h7v7m0-7L10 14M10 3H3v18h18v-7"/>',
+ briefcase:'<rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V3h8v4M3 12h18m-9-2v4"/>'
+};
+export const icon=(name,cls='')=>`<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]||paths.car}</svg>`;
