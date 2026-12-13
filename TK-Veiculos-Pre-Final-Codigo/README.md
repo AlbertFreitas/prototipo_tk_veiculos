@@ -1,84 +1,81 @@
-# TK Veículos — pré-final 0.9
+# TK Veículos — Central de atendimento v2
 
-Protótipo funcional responsivo para avaliação. Identidade em preto, branco e vermelho, com a logo fornecida. Código HTML, CSS e JavaScript, sem dependências de execução.
+Protótipo responsivo em React e TypeScript, com a identidade preta, branca e vermelha da TK. A demonstração prioriza o problema identificado na loja: clientes sem resposta ou sem retorno.
 
-## As três áreas
+## Executar
 
-- **Dono / Financeiro** (`/#/financeiro`): resultado operacional, vendas, capital próprio em estoque, acertos de consignados, despesas e exportação de vendas.
-- **Operação** (`/#/operacao`): busca, filtros, cadastro e edição, até três fotos por veículo, despesas, situação, reserva, confirmação e reversão de venda, histórico e exportação CSV.
-- **Vitrine** (`/#/vitrine`): catálogo com filtros, favoritos, ficha do carro e encaminhamento para a página dos vendedores.
-
-O contato abre **https://tk-veiculos.vercel.app/**. A negociação acontece no WhatsApp, a partir dessa página. O protótipo não envia mensagens nem registra uma negociação em CRM.
-
-## Testar localmente
-
-Com Node.js instalado, abra o terminal nesta pasta:
+Node.js 22.12+ ou 24. Na pasta `TK-Veiculos-Pre-Final-Codigo`:
 
 ```sh
+npm ci
 npm run dev
 ```
 
-Abra `http://localhost:4187`. Para gerar a versão estática e verificar os cálculos:
+Abra http://localhost:4190. O servidor de desenvolvimento inclui o proxy FIPE. Não abra `index.html` diretamente.
 
 ```sh
-npm run build
 npm test
+npm run build
 ```
 
-Não abra o HTML diretamente pelo gerenciador de arquivos: o projeto utiliza módulos JavaScript e precisa de um servidor HTTP.
+`npm run preview` serve o frontend compilado; a função `/api/fipe` exige `npm run dev` ou uma implantação Vercel. O build produz `dist/`.
 
-## Publicar a prévia na Vercel
+## Publicar na Vercel
 
-1. Extraia o ZIP e coloque o conteúdo desta pasta em um repositório Git.
-2. Importe esse repositório como um projeto na Vercel.
-3. Se o código estiver em uma subpasta, selecione a pasta que contém `package.json` como Root Directory.
-4. Use Framework Preset **Other**, Build Command **npm run build** e Output Directory **dist**. O arquivo `vercel.json` já declara essas configurações.
-5. Publique e abra o endereço gerado no celular. Não há variáveis de ambiente obrigatórias.
+- **Root Directory:** `TK-Veiculos-Pre-Final-Codigo`.
+- **Framework:** Vite. **Build:** `npm run build`. **Output:** `dist`.
+- `api/fipe.js` é uma função serverless: publique o projeto, não apenas os arquivos de `dist`.
+- Não há variável obrigatória. Opcional: `FIPE_SUBSCRIPTION_TOKEN`, apenas no servidor, conforme `.env.example`. Nunca use prefixo `VITE_` para esse token.
+- As rotas usam hash, por exemplo `/#/atendimento`; não exigem rewrite SPA.
+- Use a branch de revisão para conferir no celular antes de incorporar à principal. Confirme no painel Vercel se o Preview está acessível ao destinatário.
 
-Use um projeto de prévia separado da página atual dos vendedores. O endereço `https://tk-veiculos.vercel.app/` continua sendo o destino dos botões de contato. Para alterá-lo, edite `CONTACT_URL` em `data.js`.
+## O que demonstrar
 
-## Dados e limites desta etapa
-
-Os 14 veículos, valores, vendas e proprietários iniciais são fictícios. As fotos são ilustrativas, com créditos em `CREDITS.md` e dentro da aplicação.
-
-As alterações são salvas no `localStorage` do navegador. As três áreas refletem o mesmo estado nesse navegador; abas do mesmo endereço também recebem atualizações. Outro aparelho ou outro domínio terá sua própria demonstração. Publicar na Vercel não cria um banco compartilhado.
-
-Não há autenticação, permissões reais ou servidor de dados. A navegação entre dono, operação e vitrine fica disponível para avaliar as três experiências. Embora a ficha pública não exiba custos e proprietários, os dados demonstrativos existem no código do cliente. Não use informações reais nesta versão.
-
-O ícone de ferramentas nas áreas internas permite exportar um JSON ou restaurar a demonstração. A exportação JSON é uma cópia para consulta; esta versão não inclui importação. O armazenamento do navegador é limitado; fotos enviadas são reduzidas antes de salvar.
-
-## Regras do protótipo
-
-- **Origem**: próprio ou consignado.
-- **Canal**: varejo ou repasse.
-- **Situação**: disponível, em negociação, reservado, em preparação ou vendido. Assim, um consignado pode estar em negociação sem perder sua identificação de origem.
-- Somente veículos publicados e fora de preparação/vendido aparecem na vitrine. Reservados e em negociação aparecem identificados.
-- Novos cadastros começam em preparação. Na ficha, altere para disponível para exibir na vitrine quando a publicação estiver marcada.
-- Uma venda usa o valor e a data confirmados, sai da vitrine e entra no resultado do período.
-- O resultado por carro é venda menos custo de aquisição (próprio) ou valor combinado ao proprietário (consignado), menos todas as despesas vinculadas ao veículo.
-- Despesas do veículo são reconhecidas no resultado quando ele é vendido. Despesas gerais são descontadas pela data no período selecionado, uma única vez.
-- O capital em estoque soma aquisição e preparação dos veículos próprios ativos; não inclui o valor dos consignados.
-- Acertar o consignado baixa o saldo devido, sem descontá-lo novamente do resultado. É um registro demonstrativo, sem movimentação bancária.
-- Resultado estimado antes de impostos. Não é saldo bancário nem contabilidade completa. Não inclui parcelamento, contas a receber, conciliação ou cálculo tributário.
-
-## Organização do código
-
-| Arquivo | Responsabilidade |
+| Área | Fluxo funcional |
 | --- | --- |
-| `app.js` | Telas, formulários, navegação e interações |
-| `data.js` | Dados demonstrativos, estados e cálculos |
-| `styles.css` | Identidade visual e adaptação para celular |
-| `icons.js` | Ícones SVG locais |
-| `assets/` | Logo e fotografias |
-| `server.mjs` | Servidor local de desenvolvimento |
-| `build.mjs` | Geração dos arquivos estáticos em `dist/` |
-| `vercel.json` | Configuração de publicação |
-| `tests/domain.test.mjs` | Testes das regras financeiras |
+| Visão geral | Mensagens sem resposta, espera, retornos vencidos, responsáveis e etapas |
+| Atendimento | Fila priorizada, busca, atribuição, contexto do carro, sugestão por regras, resposta simulada, notas, histórico, conclusão e reabertura |
+| Retornos | Próxima ação com prazo, vencidos, reagendamento, conclusão e CSV |
+| Estoque | Cadastro, edição, até três fotos, despesas, venda, reversão e publicação na vitrine |
+| Financeiro | Vendas por período, resultado estimado, capital próprio, despesas e acerto de consignados |
+| FIPE | Marca, modelo, ano/combustível, valor real, código e mês de referência; comparação de preço |
+| Vitrine | Catálogo, filtros, favoritos, ficha e link dos vendedores |
+| Conexões | Situação das integrações, meta de resposta, exportação e restauração da demonstração |
 
-As fontes DM Sans e Manrope são solicitadas ao Google Fonts, com fontes do sistema como alternativa. As imagens ficam no próprio projeto.
+O contato da vitrine continua em https://tk-veiculos.vercel.app/. Configuração em `src/domain/seed.ts` (`SELLERS_URL`). Fotos ilustrativas; créditos em `CREDITS.md`.
 
-## Validação da pré-final
+## Integrações e limites
 
-Verificados os cálculos de consignação, capital próprio e despesas; cadastro com foto; mudança de situação; persistência após recarregar; remoção do vendido da vitrine; acerto; filtros; favoritos; exportação CSV; formulários móveis; ausência de erros JavaScript. Layout inspecionado em desktop e larguras móveis de 390 e 360 px.
+**FIPE é uma consulta real.** O proxy consulta a API independente Parallelum, não uma API oficial da Fundação FIPE. Há validação dos caminhos, timeout, cache e tratamento de indisponibilidade/limite. Não há cotação fictícia em caso de erro. O plano gratuito documentado oferece 500 requisições/dia; limites e termos podem mudar. Documentação: https://fipe.api.br/docs/comece-aqui. A cotação é referência, não avaliação definitiva de um veículo específico.
 
-Antes do uso operacional real, a próxima etapa é implementar autenticação e perfis no servidor, banco compartilhado, armazenamento de fotos e uma API pública que entregue somente dados da vitrine. Esta entrega é a pré-final para revisão visual e funcional; a finalização depende do retorno sobre a experiência.
+**WhatsApp é uma simulação local.** Não há envio, recebimento, automação em segundo plano ou IA conectada. Sugestões são geradas por regras usando o estoque demonstrativo. O exemplo de modelo fora da janela de 24 horas não é um template aprovado pela Meta. A demonstração bloqueia resposta livre fora dessa janela e respeita a preferência de não receber mensagens; a integração real precisará cumprir as regras vigentes da plataforma.
+
+**Autoconf não está integrado.** Validar com o fornecedor credenciais, plano, campos, acesso e contrato. Não há substituição de NF-e, RENAVE, conciliação, financiamento ou contabilidade nesta entrega.
+
+Clientes, veículos, valores e proprietários são fictícios. Alterações usam `localStorage` (`tk-central-v2`), com atualização entre abas do mesmo navegador. Outro aparelho ou domínio terá seus próprios dados. O estado anterior `tk-veiculos-preview-v1`, quando presente, é importado sem apagar a cópia antiga.
+
+Não há login, permissões reais, banco compartilhado ou proteção dos dados internos no servidor. A ficha pública esconde campos privados visualmente, mas o estado demonstrativo está no cliente. Use somente dados fictícios. Exportar JSON gera uma cópia para consulta; não há importação por arquivo. Fotos são reduzidas antes de salvar, ainda sujeitas ao limite de armazenamento local.
+
+## Regras de negócio
+
+- A espera conta desde a primeira mensagem ainda sem resposta. Nova mensagem do cliente e nota interna não reiniciam essa espera.
+- Resposta exige responsável e não conclui automaticamente uma tarefa de retorno. Concluir atendimento não registra uma venda.
+- Prioridade considera atraso de resposta, retorno vencido, falta de responsável e espera. Meta configurável em Conexões.
+- Origem (próprio/consignado), canal (varejo/repasse) e situação são separados. Um consignado pode estar em negociação.
+- Vendidos, em preparação e não publicados ficam fora da vitrine. Reservados e em negociação aparecem identificados.
+- Resultado por veículo = venda − aquisição ou valor do consignante − despesas vinculadas. Acertar o consignado não desconta novamente.
+- Despesas gerais entram pela data; despesas do carro entram com a venda. Capital próprio exclui consignados. Últimos 90 dias incluem hoje e os 89 anteriores.
+- Resultado estimado antes de impostos, sem representar saldo bancário, contas a receber ou contabilidade completa.
+
+## Organização
+
+- `src/domain/`: tipos, dados fictícios, regras e testes.
+- `src/store.tsx`: persistência local e navegação.
+- `src/pages/` e `src/components/`: telas e componentes React.
+- `src/styles.css`: identidade visual e adaptação para celular.
+- `api/fipe.js`: proxy Vercel e Vite local.
+- `public/assets/`: imagens do frontend.
+- `legacy/`: implementação anterior e testes preservados como referência; não é a aplicação executada.
+- `docs/estrategia-reuniao.md`: posicionamento, roteiro de 10 minutos e proposta de piloto.
+
+Para produção: autenticação, permissões, banco compartilhado, API oficial WhatsApp, webhooks assinados, filas de processamento, monitoramento e integração de estoque validada. O protótipo demonstra experiência e regras; não substitui esse escopo.
