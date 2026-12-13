@@ -79,3 +79,9 @@ Não há login, permissões reais, banco compartilhado ou proteção dos dados i
 - `docs/estrategia-reuniao.md`: posicionamento, roteiro de 10 minutos e proposta de piloto.
 
 Para produção: autenticação, permissões, banco compartilhado, API oficial WhatsApp, webhooks assinados, filas de processamento, monitoramento e integração de estoque validada. O protótipo demonstra experiência e regras; não substitui esse escopo.
+
+### FIPE por placa
+
+Em `/#/fipe`, digite ou cole a placa antiga ou Mercosul e pressione Enter ou Consultar FIPE. Se houver várias versões, confirme a correta. A tela reutiliza respostas do mesmo dia enquanto a busca por placa estiver aberta. A opção Por modelo mantém o fluxo manual.
+
+O proxy `GET /api/fipe?plate=ABC1234` usa o [serviço de placas](https://fipe.api.br/blog/conferencia-placa-chassi-api), em fase Alpha, com cota mensal própria. O mês aparece somente quando informado pelo provedor. Para usar um token local, defina FIPE_SUBSCRIPTION_TOKEN em .env.local e reinicie o Vite. Na Vercel, use a variável de servidor. Antes de habilitar um plano pago na prévia pública, restrinja o acesso à função para proteger a franquia da loja.

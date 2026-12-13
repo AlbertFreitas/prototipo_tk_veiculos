@@ -1,4 +1,5 @@
 import { defineConfig } from "vitest/config";
+import { loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import fipe from "./api/fipe.js";
 export default defineConfig({
@@ -7,6 +8,9 @@ export default defineConfig({
     {
       name: "fipe-local-api",
       configureServer(server) {
+        const env = loadEnv(server.config.mode, server.config.envDir, "FIPE_");
+        process.env.FIPE_SUBSCRIPTION_TOKEN ??=
+          env.FIPE_SUBSCRIPTION_TOKEN || "";
         server.middlewares.use("/api/fipe", fipe);
       },
     },

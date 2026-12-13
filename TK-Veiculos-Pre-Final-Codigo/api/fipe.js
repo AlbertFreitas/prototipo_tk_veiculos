@@ -16,8 +16,70 @@ export default async function handler(req, res) {
     res.setHeader("Allow", "GET");
     return respond(405, { error: "Método não permitido." });
   }
-  const path =
-    new URL(req.url || "/", "http://local").searchParams.get("path") || "";
+  const params = new URL(req.url || "/", "http://local").searchParams;
+  if (params.has("plate")) {
+    res.setHeader("Cache-Control", "private, no-store");
+    const plate = params.get("plate").toUpperCase().replace(/[\s-]/g, "");
+    if (!/^[A-Z]{3}\d[A-Z0-9]\d{2}$/.test(plate))
+      return respond(400, {
+        error: "Confira a placa. Use ABC1234 ou ABC1D23.",
+      });
+    try {
+      const token = process.env.FIPE_SUBSCRIPTION_TOKEN;
+      const response = await fetch(
+        "https://fipe.api.br/api/v2/plates/" + plate,
+        {
+          headers: token ? { "X-Subscription-Token": token } : {},
+          signal: AbortSignal.timeout(10000),
+        },
+      );
+      if (!response.ok) {
+        const messages = {
+          400: "Placa inválida. Confira os caracteres.",
+          404: "Placa não encontrada. Confira a digitação ou consulte por modelo.",
+          429: "Limite de placas atingido. Consulte por modelo.",
+        };
+        if (messages[response.status])
+          return respond(response.status, { error: messages[response.status] });
+        throw new Error();
+      }
+      const data = await response.json();
+      if (
+        data.plate !== plate ||
+        !data.brand ||
+        !/^\d{4}$/.test(data.year) ||
+        !Array.isArray(data.fipePrices)
+      )
+        throw new Error();
+      const results = data.fipePrices
+        .filter(
+          (item) =>
+            item?.model &&
+            item.codeFipe &&
+            /^R\$\s*[\d.]+,\d{2}$/.test(item.price),
+        )
+        .map(({ model, codeFipe, price, referenceMonth }) => ({
+          brand: data.brand,
+          model,
+          modelYear: Number(data.year),
+          fuel: data.fuel || "Combustível não informado",
+          codeFipe,
+          price,
+          referenceMonth: referenceMonth || data.referenceMonth || "",
+        }));
+      if (!results.length)
+        return respond(404, {
+          error: "Sem cotação para esta placa. Consulte por modelo.",
+        });
+      return respond(200, results);
+    } catch {
+      return respond(503, {
+        error:
+          "Consulta por placa indisponível. Tente novamente ou consulte por modelo.",
+      });
+    }
+  }
+  const path = params.get("path") || "";
   if (!validPath(path))
     return respond(400, {
       error: "Consulta inválida. Selecione marca, modelo e ano.",

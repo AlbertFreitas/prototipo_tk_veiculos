@@ -3777,3 +3777,28 @@ dialog {
     animation: none !important;
   }
 }
+
+.plate-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 20px;
+}
+.fipe-form .plate-input {
+  height: 60px;
+  font-size: 26px;
+  font-weight: 700;
+  text-align: center;
+  letter-spacing: .09em;
+}
+.plate-versions {
+  margin-top: 18px;
+}
+.fipe-form small {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: normal;
+}
+.fipe-value {
+  scroll-margin-bottom: 110px;
+}
