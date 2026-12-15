@@ -24,60 +24,15 @@ export default async function handler(req, res) {
       return respond(400, {
         error: "Confira a placa. Use ABC1234 ou ABC1D23.",
       });
-    try {
-      const token = process.env.FIPE_SUBSCRIPTION_TOKEN;
-      const response = await fetch(
-        "https://fipe.api.br/api/v2/plates/" + plate,
-        {
-          headers: token ? { "X-Subscription-Token": token } : {},
-          signal: AbortSignal.timeout(10000),
-        },
-      );
-      if (!response.ok) {
-        const messages = {
-          400: "Placa inválida. Confira os caracteres.",
-          404: "Placa não encontrada. Confira a digitação ou consulte por modelo.",
-          429: "Limite de placas atingido. Consulte por modelo.",
-        };
-        if (messages[response.status])
-          return respond(response.status, { error: messages[response.status] });
-        throw new Error();
-      }
-      const data = await response.json();
-      if (
-        data.plate !== plate ||
-        !data.brand ||
-        !/^\d{4}$/.test(data.year) ||
-        !Array.isArray(data.fipePrices)
-      )
-        throw new Error();
-      const results = data.fipePrices
-        .filter(
-          (item) =>
-            item?.model &&
-            item.codeFipe &&
-            /^R\$\s*[\d.]+,\d{2}$/.test(item.price),
-        )
-        .map(({ model, codeFipe, price, referenceMonth }) => ({
-          brand: data.brand,
-          model,
-          modelYear: Number(data.year),
-          fuel: data.fuel || "Combustível não informado",
-          codeFipe,
-          price,
-          referenceMonth: referenceMonth || data.referenceMonth || "",
-        }));
-      if (!results.length)
-        return respond(404, {
-          error: "Sem cotação para esta placa. Consulte por modelo.",
-        });
-      return respond(200, results);
-    } catch {
-      return respond(503, {
-        error:
-          "Consulta por placa indisponível. Tente novamente ou consulte por modelo.",
-      });
-    }
+    const primary = await parallelum(plate);
+    const token = process.env.FIPE_PLACAFIPE_TOKEN?.trim();
+    if (!token || primary.status === 200 || primary.status === 400)
+      return respond(primary.status, primary.body);
+
+    const secondary = await placaFipe(plate, token);
+    if (secondary.status === 404 && primary.status !== 404)
+      return respond(primary.status, primary.body);
+    return respond(secondary.status, secondary.body);
   }
   const path = params.get("path") || "";
   if (!validPath(path))
@@ -111,6 +66,126 @@ export default async function handler(req, res) {
     return respond(503, {
       error:
         "Não foi possível consultar a FIPE agora. Verifique a conexão e tente novamente.",
+    });
+  }
+}
+
+function outcome(status, body) {
+  return { status, body };
+}
+
+async function parallelum(plate) {
+  try {
+    const token = process.env.FIPE_SUBSCRIPTION_TOKEN;
+    const response = await fetch("https://fipe.api.br/api/v2/plates/" + plate, {
+      headers: token ? { "X-Subscription-Token": token } : {},
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!response.ok) {
+      const messages = {
+        400: "Placa inválida. Confira os caracteres.",
+        404: "Placa não encontrada. Confira a digitação ou consulte por modelo.",
+        429: "Limite de placas atingido. Consulte por modelo.",
+      };
+      if (messages[response.status])
+        return outcome(response.status, { error: messages[response.status] });
+      throw new Error();
+    }
+    const data = await response.json();
+    if (
+      data.plate !== plate ||
+      !data.brand ||
+      !/^\d{4}$/.test(data.year) ||
+      !Array.isArray(data.fipePrices)
+    )
+      throw new Error();
+    const results = data.fipePrices
+      .filter(
+        (item) =>
+          item?.model &&
+          item.codeFipe &&
+          /^R\$\s*[\d.]+,\d{2}$/.test(item.price),
+      )
+      .map(({ model, codeFipe, price, referenceMonth }) => ({
+        brand: data.brand,
+        model,
+        modelYear: Number(data.year),
+        fuel: data.fuel || "Combustível não informado",
+        codeFipe,
+        price,
+        referenceMonth: referenceMonth || data.referenceMonth || "",
+      }));
+    if (!results.length)
+      return outcome(404, {
+        error: "Sem cotação para esta placa. Consulte por modelo.",
+      });
+    return outcome(200, results);
+  } catch {
+    return outcome(503, {
+      error:
+        "Consulta por placa indisponível. Tente novamente ou consulte por modelo.",
+    });
+  }
+}
+
+async function placaFipe(plate, token) {
+  try {
+    const response = await fetch("https://api.placafipe.com.br/getplacafipe", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ placa: plate, token }),
+      redirect: "error",
+      signal: AbortSignal.timeout(8000),
+    });
+    const data = await response.json();
+    const code = Number(data.codigo);
+    if (response.status === 429 || code === 4862)
+      return outcome(429, {
+        error:
+          "Verifique a cota ou a chave do Placa FIPE. Consulte por modelo.",
+      });
+    if ([167, 312, 499, 759].includes(code))
+      return outcome(404, {
+        error: "Sem cotação para esta placa. Consulte por modelo.",
+      });
+    if (!response.ok || ![1, 22].includes(code) || !Array.isArray(data.fipe))
+      throw new Error();
+    const returnedPlate = data.placa || data.informacoes_veiculo?.placa;
+    if (returnedPlate?.toUpperCase().replace(/[\s-]/g, "") !== plate)
+      throw new Error();
+    const results = [];
+    for (const item of data.fipe) {
+      if (
+        !item?.modelo ||
+        !item.marca ||
+        !item.codigo_fipe ||
+        !/^\d{4}$/.test(item.ano_modelo) ||
+        !/^\d+(?:\.\d{1,2})?$/.test(item.valor) ||
+        Number(item.valor) <= 0 ||
+        (item.unidade_valor && item.unidade_valor !== "R$")
+      )
+        continue;
+      results.push({
+        provider: "Placa FIPE",
+        brand: item.marca,
+        model: item.modelo,
+        modelYear: Number(item.ano_modelo),
+        fuel: item.combustivel || "Combustível não informado",
+        codeFipe: item.codigo_fipe,
+        referenceMonth: item.mes_referencia || "",
+        price: Number(item.valor).toLocaleString("pt-BR", {
+          style: "currency",
+          currency: "BRL",
+        }),
+        fuelMismatch: code === 22,
+      });
+    }
+    if (!results.length) throw new Error();
+    return outcome(200, results);
+  } catch {
+    return outcome(503, {
+      error:
+        "Consulta por placa indisponível. Tente novamente ou consulte por modelo.",
     });
   }
 }

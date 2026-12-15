@@ -11,6 +11,7 @@ export default defineConfig({
         const env = loadEnv(server.config.mode, server.config.envDir, "FIPE_");
         process.env.FIPE_SUBSCRIPTION_TOKEN ??=
           env.FIPE_SUBSCRIPTION_TOKEN || "";
+        process.env.FIPE_PLACAFIPE_TOKEN ??= env.FIPE_PLACAFIPE_TOKEN || "";
         server.middlewares.use("/api/fipe", fipe);
       },
     },

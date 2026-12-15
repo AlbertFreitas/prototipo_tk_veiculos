@@ -17,6 +17,8 @@ interface Option {
   name: string;
 }
 interface Result {
+  provider?: "Placa FIPE";
+  fuelMismatch?: boolean;
   price: string;
   brand: string;
   model: string;
@@ -202,6 +204,7 @@ function FipeSearch({
       resultPanel.current?.scrollIntoView({ block: "nearest" });
     }
   }, [byPlate, result]);
+  const provider = versions[0]?.provider || "FIPE API / Parallelum";
   const reference = result ? parseBRL(result.price) : 0,
     offer = Number(price),
     difference = offer - reference;
@@ -290,7 +293,8 @@ function FipeSearch({
                     </option>
                     {versions.map((v, i) => (
                       <option key={i} value={i}>
-                        {v.model} · {v.codeFipe} · {v.price}
+                        {v.model} · {v.modelYear} · {v.fuel} · {v.codeFipe} ·{" "}
+                        {v.price}
                       </option>
                     ))}
                   </select>
@@ -427,8 +431,12 @@ function FipeSearch({
           <div className="fipe-source">
             <ShieldCheck size={18} />
             <p>
-              Provedor: FIPE API / Parallelum. Serviço independente da Fundação
-              FIPE. A versão gratuita tem limite de consultas.
+              {versions.length || !byPlate ? "Fonte: " + provider + ". " : ""}
+              {versions[0]?.fuelMismatch
+                ? "O combustível diverge do cadastro. Confirme antes de usar o preço."
+                : versions[0]?.provider
+                  ? "Confira a versão sugerida antes de avaliar o veículo."
+                  : "Serviço independente da Fundação FIPE. Consultas sujeitas a limite."}
             </p>
           </div>
         </section>
@@ -539,7 +547,7 @@ function FipeSearch({
                 onClick={async () => {
                   try {
                     await navigator.clipboard.writeText(
-                      `${result.brand} ${result.model} · ${result.modelYear} · ${result.fuel}\nFIPE: ${result.price}\nCódigo: ${result.codeFipe}\nReferência: ${result.referenceMonth || "Mês não informado"}\nFonte: FIPE API / Parallelum`,
+                      `${result.brand} ${result.model} · ${result.modelYear} · ${result.fuel}\nFIPE: ${result.price}\nCódigo: ${result.codeFipe}\nReferência: ${result.referenceMonth || "Mês não informado"}\nFonte: ${provider}${result.fuelMismatch ? " — combustível divergente, confirme antes de usar" : ""}`,
                     );
                     notify("Consulta copiada.");
                   } catch {
@@ -559,7 +567,11 @@ function FipeSearch({
         <Info size={16} /> A tabela é uma referência de preço médio, não uma
         proposta de compra ou garantia de valor.{" "}
         <a
-          href="https://fipe.api.br/docs/comece-aqui"
+          href={
+            versions[0]?.provider
+              ? "https://doc.placafipe.com.br/api/getplacafipe.html"
+              : "https://fipe.api.br/docs/comece-aqui"
+          }
           target="_blank"
           rel="noreferrer"
         >

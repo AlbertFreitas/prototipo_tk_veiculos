@@ -1,6 +1,9 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
 import handler, { validPath } from "./fipe.js";
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
 function response() {
   let body = "";
   return {
@@ -115,10 +118,96 @@ describe("FIPE por placa", () => {
     },
   );
   it.each([404, 429])("informa erro %i sem simular preço", async (status) => {
+    vi.stubEnv("FIPE_PLACAFIPE_TOKEN", "");
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status }));
     const res = response();
     await handler({ method: "GET", url: "/?plate=ABC1234" }, res);
     expect(res.statusCode).toBe(status);
     expect(res.read().error).toContain("modelo");
+  });
+});
+
+describe("segunda consulta pelo Placa FIPE", () => {
+  const req = { method: "GET", url: "/?plate=abc-1d23" };
+  const item = {
+    marca: "AUDI",
+    modelo: "Q3",
+    ano_modelo: 2021,
+    valor: "161366.00",
+    codigo_fipe: "008225-2",
+    combustivel: "FLEX",
+    mes_referencia: "dezembro de 2026",
+  };
+  async function lookup(primary: number, data: object) {
+    vi.stubEnv("FIPE_PLACAFIPE_TOKEN", "teste-secundario");
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: primary })
+      .mockResolvedValueOnce({ ok: true, json: async () => data });
+    vi.stubGlobal("fetch", fetch);
+    const res = response();
+    await handler(req, res);
+    return { res, fetch };
+  }
+  it.each([404, 429, 503])(
+    "consulta após %i e preserva as versões",
+    async (status) => {
+      const { res, fetch } = await lookup(status, {
+        codigo: 1,
+        placa: "ABC1D23",
+        fipe: [item, { ...item, modelo: "Q3 Sport" }],
+        informacoes_veiculo: { chassi: "privado" },
+      });
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(fetch.mock.calls[1][0]).toBe(
+        "https://api.placafipe.com.br/getplacafipe",
+      );
+      expect(fetch.mock.calls[1][1].method).toBe("POST");
+      expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({
+        placa: "ABC1D23",
+        token: "teste-secundario",
+      });
+      expect(res.read()).toHaveLength(2);
+      expect(res.read()[0]).toMatchObject({
+        provider: "Placa FIPE",
+        model: "Q3",
+        price: "R$\u00a0161.366,00",
+        codeFipe: "008225-2",
+        referenceMonth: "dezembro de 2026",
+      });
+      expect(JSON.stringify(res.read())).not.toMatch(
+        /privado|teste-secundario/,
+      );
+    },
+  );
+  it("sinaliza combustível divergente", async () => {
+    const { res } = await lookup(404, {
+      codigo: 22,
+      placa: "ABC1D23",
+      fipe: [item],
+    });
+    expect(res.read()[0].fuelMismatch).toBe(true);
+  });
+  it.each([
+    [312, 404],
+    [4862, 429],
+    [3974, 503],
+    [9, 503],
+  ])("trata código %i sem inventar valores", async (codigo, status) => {
+    const { res } = await lookup(404, { codigo });
+    expect(res.statusCode).toBe(status);
+    expect(res.read().error).toContain("modelo");
+  });
+  it("descarta cotação de outra placa", async () => {
+    const { res } = await lookup(404, {
+      codigo: 1,
+      placa: "AAA0000",
+      fipe: [item],
+    });
+    expect(res.statusCode).toBe(503);
+  });
+  it("não consome outra consulta para uma placa inválida", async () => {
+    const { fetch } = await lookup(400, {});
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
