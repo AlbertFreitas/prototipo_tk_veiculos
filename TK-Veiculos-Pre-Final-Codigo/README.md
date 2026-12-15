@@ -25,7 +25,7 @@ npm run build
 - **Root Directory:** `TK-Veiculos-Pre-Final-Codigo`.
 - **Framework:** Vite. **Build:** `npm run build`. **Output:** `dist`.
 - `api/fipe.js` é uma função serverless: publique o projeto, não apenas os arquivos de `dist`.
-- Não há variável obrigatória. Opcional: `FIPE_SUBSCRIPTION_TOKEN`, apenas no servidor, conforme `.env.example`. Nunca use prefixo `VITE_` para esse token.
+- Não há variável obrigatória. As chaves opcionais da Parallelum e do Placa FIPE ficam no servidor. Consulte [FIPE por placa](#fipe-por-placa) e `.env.example`.
 - As rotas usam hash, por exemplo `/#/atendimento`; não exigem rewrite SPA.
 - Use a branch de revisão para conferir no celular antes de incorporar à principal. Confirme no painel Vercel se o Preview está acessível ao destinatário.
 
@@ -86,4 +86,15 @@ Em `/#/fipe`, digite ou cole a placa antiga ou Mercosul e pressione Enter ou Con
 
 O proxy `GET /api/fipe?plate=ABC1234` usa o [serviço de placas](https://fipe.api.br/blog/conferencia-placa-chassi-api), em fase Alpha, com cota mensal própria. O mês aparece somente quando informado pelo provedor. Para usar um token local, defina FIPE_SUBSCRIPTION_TOKEN em .env.local e reinicie o Vite. Na Vercel, use a variável de servidor. Antes de habilitar um plano pago na prévia pública, restrinja o acesso à função para proteger a franquia da loja.
 
-Para ativar a segunda consulta, configure `FIPE_PLACAFIPE_TOKEN` no servidor ou em `.env.local` e reinicie o Vite. Use a chave do [Placa FIPE](https://doc.placafipe.com.br/api/getplacafipe.html). Quando a Parallelum não encontra uma cotação, atinge o limite ou falha, o servidor consulta o Placa FIPE por POST. Cada tentativa pode consumir a franquia do segundo fornecedor. Sem essa chave, continua a busca pela Parallelum. A tela identifica a fonte e avisa sobre divergência de combustível.
+#### Placa FIPE — ativação futura
+
+**Desativado por padrão.** Mantenha `FIPE_PLACAFIPE_TOKEN` ausente ou vazia. Assim a busca por placa usa somente a Parallelum e a pesquisa por modelo continua disponível. A chave `FIPE_SUBSCRIPTION_TOKEN` pertence à Parallelum e é independente.
+
+Quando a TK decidir contratar, confira os [planos](https://placafipe.com.br/solucoes/planos-api) e o acesso ao [serviço de placa com valor FIPE](https://doc.placafipe.com.br/api/getplacafipe.html). Cada tentativa no segundo serviço pode consumir uma consulta do plano.
+
+1. **Ativar localmente.** Acrescente `FIPE_PLACAFIPE_TOKEN` ao arquivo `.env.local` ao lado de `package.json`, com a chave do Placa FIPE após o sinal de igual. Encerre o processo do Vite e execute `npm run dev` novamente. Mantenha a chave fora do Git, sem prefixo `VITE_`.
+2. **Validar.** Rode `npm test` para conferir o fluxo com respostas simuladas, sem gastar consultas. Para validar a integração real, abra `/#/fipe` numa nova aba e consulte uma placa conhecida sem resultado na Parallelum. Confira a fonte “Placa FIPE”, a versão, o combustível, o ano e o valor. Uma placa pode ficar sem cotação nas duas bases.
+3. **Ativar na Vercel.** Depois de restringir o acesso à consulta paga, configure a mesma variável nas configurações do projeto, somente no ambiente desejado. Faça um novo deploy da versão com a integração. A configuração local é independente da Vercel.
+4. **Desativar.** Remova a variável do Placa FIPE em cada ambiente ativo. Reinicie o processo local e refaça o deploy nos ambientes alterados. A desativação no sistema não cancela a assinatura no fornecedor.
+
+O servidor chama `POST https://api.placafipe.com.br/getplacafipe` apenas quando há chave e a Parallelum fica sem cotação, atinge o limite ou falha. Uma cotação válida ou uma placa rejeitada como inválida encerra a busca na primeira etapa. O código 22 do Placa FIPE gera aviso de combustível divergente. O código 4862 exige verificar a cota ou a autorização da chave. Consulte os [códigos do fornecedor](https://doc.placafipe.com.br/api/codigos.html).
