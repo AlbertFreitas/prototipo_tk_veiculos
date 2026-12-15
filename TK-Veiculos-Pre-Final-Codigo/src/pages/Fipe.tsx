@@ -198,6 +198,11 @@ function FipeSearch({
       if (!ac.signal.aborted) setLoading("");
     }
   };
+  const plateError = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error && byPlate)
+      plateError.current?.scrollIntoView({ block: "nearest" });
+  }, [error, byPlate]);
   const resultPanel = useRef<HTMLElement>(null);
   useEffect(() => {
     if (byPlate && result && window.matchMedia("(max-width: 768px)").matches) {
@@ -301,9 +306,37 @@ function FipeSearch({
                 </label>
               )}
               {error && (
-                <p role="alert" className="api-error">
-                  {error}
-                </p>
+                <div ref={plateError} className="api-error plate-error">
+                  <p role="alert">{error}</p>
+                  <button
+                    className="btn small"
+                    type="button"
+                    onClick={() => switchMode(false)}
+                  >
+                    Consultar por modelo
+                  </button>
+                  <a
+                    className="btn small"
+                    href="https://placafipe.com.br/"
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={() => {
+                      navigator.clipboard
+                        ?.writeText(plate)
+                        .then(() =>
+                          notify("Placa copiada. Cole no site Placa FIPE."),
+                        )
+                        .catch(() =>
+                          notify("Digite a placa no site Placa FIPE."),
+                        );
+                    }}
+                  >
+                    {navigator.clipboard
+                      ? "Copiar e abrir Placa FIPE"
+                      : "Abrir Placa FIPE"}{" "}
+                    <ExternalLink size={14} />
+                  </a>
+                </div>
               )}
             </form>
           ) : (

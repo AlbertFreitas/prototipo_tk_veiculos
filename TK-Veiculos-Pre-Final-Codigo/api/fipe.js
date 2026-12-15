@@ -26,13 +26,27 @@ export default async function handler(req, res) {
       });
     const primary = await parallelum(plate);
     const token = process.env.FIPE_PLACAFIPE_TOKEN?.trim();
-    if (!token || primary.status === 200 || primary.status === 400)
+    if (primary.status === 200 || primary.status === 400)
       return respond(primary.status, primary.body);
 
+    const primaryMessage = "Parallelum: " + primary.body.error;
+    if (!token)
+      return respond(primary.status, {
+        error:
+          primaryMessage +
+          " Placa FIPE não consultado: chave de API não configurada. Consulte por modelo.",
+      });
+
     const secondary = await placaFipe(plate, token);
-    if (secondary.status === 404 && primary.status !== 404)
-      return respond(primary.status, primary.body);
-    return respond(secondary.status, secondary.body);
+    if (secondary.status === 200) return respond(200, secondary.body);
+    const status = secondary.status === 404 ? primary.status : secondary.status;
+    return respond(status, {
+      error:
+        primaryMessage +
+        " Placa FIPE: " +
+        secondary.body.error +
+        " Consulte por modelo.",
+    });
   }
   const path = params.get("path") || "";
   if (!validPath(path))
@@ -75,17 +89,18 @@ function outcome(status, body) {
 }
 
 async function parallelum(plate) {
+  const signal = AbortSignal.timeout(10000);
   try {
     const token = process.env.FIPE_SUBSCRIPTION_TOKEN;
     const response = await fetch("https://fipe.api.br/api/v2/plates/" + plate, {
       headers: token ? { "X-Subscription-Token": token } : {},
-      signal: AbortSignal.timeout(6000),
+      signal,
     });
     if (!response.ok) {
       const messages = {
         400: "Placa inválida. Confira os caracteres.",
-        404: "Placa não encontrada. Confira a digitação ou consulte por modelo.",
-        429: "Limite de placas atingido. Consulte por modelo.",
+        404: "Placa não encontrada.",
+        429: "Limite de placas atingido.",
       };
       if (messages[response.status])
         return outcome(response.status, { error: messages[response.status] });
@@ -117,13 +132,14 @@ async function parallelum(plate) {
       }));
     if (!results.length)
       return outcome(404, {
-        error: "Sem cotação para esta placa. Consulte por modelo.",
+        error: "Sem cotação para esta placa.",
       });
     return outcome(200, results);
   } catch {
+    if (signal.aborted)
+      return outcome(503, { error: "Tempo de resposta esgotado." });
     return outcome(503, {
-      error:
-        "Consulta por placa indisponível. Tente novamente ou consulte por modelo.",
+      error: "Serviço indisponível ou resposta inválida.",
     });
   }
 }
@@ -141,12 +157,11 @@ async function placaFipe(plate, token) {
     const code = Number(data.codigo);
     if (response.status === 429 || code === 4862)
       return outcome(429, {
-        error:
-          "Verifique a cota ou a chave do Placa FIPE. Consulte por modelo.",
+        error: "Verifique a cota ou a chave de API.",
       });
     if ([167, 312, 499, 759].includes(code))
       return outcome(404, {
-        error: "Sem cotação para esta placa. Consulte por modelo.",
+        error: "Sem cotação para esta placa.",
       });
     if (!response.ok || ![1, 22].includes(code) || !Array.isArray(data.fipe))
       throw new Error();
@@ -184,8 +199,7 @@ async function placaFipe(plate, token) {
     return outcome(200, results);
   } catch {
     return outcome(503, {
-      error:
-        "Consulta por placa indisponível. Tente novamente ou consulte por modelo.",
+      error: "Serviço indisponível ou resposta inválida.",
     });
   }
 }

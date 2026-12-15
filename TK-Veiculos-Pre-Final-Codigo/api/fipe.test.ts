@@ -123,6 +123,8 @@ describe("FIPE por placa", () => {
     const res = response();
     await handler({ method: "GET", url: "/?plate=ABC1234" }, res);
     expect(res.statusCode).toBe(status);
+    expect(res.read().error).toContain("Placa FIPE não consultado");
+    expect(fetch).toHaveBeenCalledTimes(1);
     expect(res.read().error).toContain("modelo");
   });
 });
@@ -196,6 +198,7 @@ describe("segunda consulta pelo Placa FIPE", () => {
   ])("trata código %i sem inventar valores", async (codigo, status) => {
     const { res } = await lookup(404, { codigo });
     expect(res.statusCode).toBe(status);
+    expect(res.read().error).toContain("Placa FIPE:");
     expect(res.read().error).toContain("modelo");
   });
   it("descarta cotação de outra placa", async () => {
