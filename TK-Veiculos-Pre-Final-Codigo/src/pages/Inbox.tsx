@@ -1,3 +1,5 @@
+import { SaleForm } from "../components/SaleForm";
+import { SALE_REASON } from "../domain/sales";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -620,7 +622,7 @@ function Conversation({ lead }: { lead: Lead }) {
             <select value={reason} onChange={(e) => setReason(e.target.value)}>
               {[
                 "Sem interesse no momento",
-                "Venda concluída",
+                SALE_REASON,
                 "Sem resposta após tentativas",
                 "Atendimento duplicado",
               ].map((r) => (
@@ -628,37 +630,42 @@ function Conversation({ lead }: { lead: Lead }) {
               ))}
             </select>
           </label>
-          <p className="muted small-text">
-            Selecionar venda concluída aqui não registra uma venda de veículo.
-            Registre a venda na ficha do estoque.
-          </p>
-          <div className="form-actions">
-            <button className="btn" onClick={() => setClosing(false)}>
-              Cancelar
-            </button>
-            <button
-              className="btn primary"
-              onClick={() => {
-                change((l) => ({
-                  ...l,
-                  stage: "Concluído",
-                  closeReason: reason,
-                  dueAt: "",
-                  nextAction: "",
-                  events: [
-                    {
-                      at: new Date().toISOString(),
-                      text: `Atendimento concluído: ${reason}.`,
-                    },
-                    ...l.events,
-                  ],
-                }));
-                setClosing(false);
-              }}
-            >
-              Concluir atendimento
-            </button>
-          </div>
+          {reason === SALE_REASON ? (
+            <SaleForm
+              key={lead.vehicleId}
+              vehicle={v}
+              leadId={lead.id}
+              onClose={() => setClosing(false)}
+            />
+          ) : (
+            <div className="form-actions">
+              <button className="btn" onClick={() => setClosing(false)}>
+                Cancelar
+              </button>
+              <button
+                className="btn primary"
+                onClick={() => {
+                  change((l) => ({
+                    ...l,
+                    stage: "Concluído",
+                    closeReason: reason,
+                    dueAt: "",
+                    nextAction: "",
+                    events: [
+                      {
+                        at: new Date().toISOString(),
+                        text: `Atendimento concluído: ${reason}.`,
+                      },
+                      ...l.events,
+                    ],
+                  }));
+                  setClosing(false);
+                }}
+              >
+                Concluir atendimento
+              </button>
+            </div>
+          )}
         </Modal>
       )}
     </>

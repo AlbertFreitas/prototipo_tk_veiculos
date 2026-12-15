@@ -1,3 +1,5 @@
+import { SaleForm } from "../components/SaleForm";
+import { reverseSale, settleOwner } from "../domain/sales";
 import { useState } from "react";
 import {
   CarFront,
@@ -287,7 +289,7 @@ function EditVehicle({
   vehicle?: Vehicle;
   onClose: () => void;
 }) {
-  const { update, notify } = useStore();
+  const { state, update, notify } = useStore();
   const [origin, setOrigin] = useState(v?.origin || "Próprio"),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
@@ -330,6 +332,10 @@ function EditVehicle({
                       ),
                     ) + 1,
                   ).padStart(3, "0");
+              if (v && state.vehicles.find((car) => car.id === id) !== v)
+                throw new Error(
+                  "O estoque foi atualizado. Reabra o cadastro antes de editar.",
+                );
               const base: Vehicle = v
                 ? { ...v }
                 : {
@@ -386,6 +392,15 @@ function EditVehicle({
               });
               if (origin === "Consignado" && !base.owner)
                 throw new Error("Informe o proprietário.");
+              if (
+                v?.ownerPaid &&
+                (base.origin !== v.origin ||
+                  base.owner !== v.owner ||
+                  base.ownerValue !== v.ownerValue)
+              )
+                throw new Error(
+                  "O proprietário, a origem e o valor estão vinculados ao acerto já pago.",
+                );
               if (photos) base.photos = photos;
               base.history = [
                 {
@@ -746,7 +761,13 @@ function VehicleModal({
               <p>Vendidos saem da vitrine. Preparação fica na operação.</p>
             </div>
             {v.status === "Vendido" ? (
-              <button className="btn" onClick={() => setUndo(true)}>
+              <button
+                className="btn"
+                onClick={() => {
+                  setError("");
+                  setUndo(true);
+                }}
+              >
                 Retornar ao estoque
               </button>
             ) : (
@@ -802,8 +823,13 @@ function VehicleModal({
             </section>
             <section>
               <h3>Histórico</h3>
+              {v.ownerPaid && (
+                <p>
+                  Acerto pago · {v.owner} · {money(v.ownerValue)}
+                </p>
+              )}
               <ol className="event-list">
-                {v.history.slice(0, 6).map((e, i) => (
+                {v.history.map((e, i) => (
                   <li key={i}>
                     <b>{e.text}</b>
                     <time>{new Date(e.date).toLocaleString("pt-BR")}</time>
@@ -817,110 +843,83 @@ function VehicleModal({
       {error && <p className="error">{error}</p>}
       {sale && (
         <Modal title="Confirmar venda" onClose={() => setSale(false)}>
-          <p>
-            {name(v)} · {v.id}
-          </p>
+          <SaleForm vehicle={v} onClose={() => setSale(false)} />
+        </Modal>
+      )}
+      {undo && (
+        <Modal title="Retornar ao estoque?" onClose={() => setUndo(false)}>
           <form
             onSubmit={(e) => {
               e.preventDefault();
               const f = new FormData(e.currentTarget);
               try {
-                update((s) => {
-                  const car = s.vehicles.find((x) => x.id === v.id)!;
-                  car.status = "Vendido";
-                  car.soldDate = String(f.get("date"));
-                  car.soldPrice = Number(f.get("price"));
-                  car.ownerPaid = false;
-                  car.history.unshift({
-                    date: new Date().toISOString(),
-                    text: `Venda confirmada por ${money(car.soldPrice)}.`,
-                  });
-                });
-                setSale(false);
-                notify("Venda registrada. Veículo retirado da vitrine.");
+                update((s) =>
+                  reverseSale(s, v.id, {
+                    action: String(f.get("action") || ""),
+                    reason: String(f.get("reason") || ""),
+                    operator: String(f.get("operator") || ""),
+                  }),
+                );
+                setUndo(false);
+                notify("Veículo retornou ao estoque.");
               } catch (err) {
                 setError((err as Error).message);
               }
             }}
           >
-            <label>
-              Valor final (R$)
-              <input
-                type="number"
-                name="price"
-                required
-                min={1}
-                max={10000000}
-                step="0.01"
-                defaultValue={v.price}
-              />
-            </label>
-            <label>
-              Data da venda
-              <input
-                type="date"
-                name="date"
-                required
-                min={v.entered}
-                max={localDay()}
-                defaultValue={localDay()}
-              />
-            </label>
-            <div className="note">
-              <Info size={18} />
-              <p>
-                A venda entra no financeiro. O veículo sai da vitrine e
-                permanece no histórico.
+            <p>
+              A venda de {money(v.soldPrice)} será desfeita. A unidade voltará a
+              ficar disponível.
+            </p>
+            {v.ownerPaid && (
+              <>
+                <p>
+                  Acerto já pago a {v.owner} · <b>{money(v.ownerValue)}</b>
+                </p>
+                <label>
+                  Destino do acerto
+                  <select name="action" required defaultValue="">
+                    <option disabled value="">
+                      Selecione o ajuste
+                    </option>
+                    <option value="retain">
+                      Manter o pagamento para a revenda
+                    </option>
+                    <option value="refund">
+                      Confirmar devolução integral já recebida
+                    </option>
+                  </select>
+                </label>
+                <p className="small-text muted">
+                  Somente a devolução integral permite gerar outro acerto na
+                  revenda. Este registro não movimenta dinheiro.
+                </p>
+                <label>
+                  Responsável pelo ajuste
+                  <input name="operator" required maxLength={80} />
+                </label>
+                <label>
+                  Motivo e referência do ajuste
+                  <textarea name="reason" required maxLength={500} />
+                </label>
+              </>
+            )}
+            {error && (
+              <p className="error" role="alert">
+                {error}
               </p>
-            </div>
+            )}
             <div className="form-actions">
               <button
                 type="button"
                 className="btn"
-                onClick={() => setSale(false)}
+                onClick={() => setUndo(false)}
               >
                 Cancelar
               </button>
-              <button className="btn primary">Confirmar venda</button>
+              <button className="btn primary">Confirmar retorno</button>
             </div>
           </form>
-        </Modal>
-      )}
-      {undo && (
-        <Modal title="Retornar ao estoque?" onClose={() => setUndo(false)}>
-          <p>
-            A venda demonstrativa será desfeita, e os valores financeiros serão
-            recalculados.
-          </p>
-          <div className="form-actions">
-            <button className="btn" onClick={() => setUndo(false)}>
-              Cancelar
-            </button>
-            <button
-              className="btn primary"
-              onClick={() => {
-                try {
-                  update((s) => {
-                    const car = s.vehicles.find((x) => x.id === v.id)!;
-                    car.status = "Disponível";
-                    car.soldDate = "";
-                    car.soldPrice = 0;
-                    car.ownerPaid = false;
-                    car.history.unshift({
-                      date: new Date().toISOString(),
-                      text: "Venda desfeita. Veículo disponível.",
-                    });
-                  });
-                  setUndo(false);
-                  notify("Veículo retornou ao estoque.");
-                } catch (err) {
-                  setError((err as Error).message);
-                }
-              }}
-            >
-              Confirmar retorno
-            </button>
-          </div>
         </Modal>
       )}
       {expense && (
@@ -1227,11 +1226,7 @@ export function Finance() {
                 try {
                   update((s) => {
                     const vehicle = s.vehicles.find((v) => v.id === settle.id)!;
-                    vehicle.ownerPaid = true;
-                    vehicle.history.unshift({
-                      date: localDay(),
-                      text: "Acerto demonstrativo do consignado registrado.",
-                    });
+                    settleOwner(vehicle, settle);
                   });
                   setSettle(null);
                   notify("Acerto registrado.");
@@ -1262,7 +1257,7 @@ export function Showroom() {
       (!max || v.price <= Number(max)) &&
       (!favorite || state.favorites.includes(v.id)),
   );
-  const v = state.vehicles.find((v) => v.id === selected);
+  const v = publicVehicles(state).find((v) => v.id === selected);
   return (
     <>
       <header className="showroom-header">

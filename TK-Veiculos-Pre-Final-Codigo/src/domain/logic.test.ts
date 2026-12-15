@@ -1,6 +1,8 @@
+import { sellVehicle, settleOwner, reverseSale } from "./sales";
 import { describe, it, expect } from "vitest";
 import { createSeed } from "./seed";
 import {
+  localDay,
   appendMessage,
   needsReply,
   overdue,
@@ -116,4 +118,78 @@ describe("estoque, assistente e financeiro", () => {
     expect(parseBRL("R$ 119.329,00")).toBe(119329);
     expect(parseBRL("R$ 39.842,51")).toBe(39842.51);
   });
+});
+
+describe("venda integrada", () => {
+  it("encerra somente o contato vinculado e retira a unidade da vitrine", () => {
+    const s = createSeed();
+    const lead = s.leads[0];
+    const vehicle = s.vehicles.find((v) => v.id === lead.vehicleId)!;
+    const others = structuredClone(s.leads.slice(1));
+    expect(publicVehicles(s)).toContain(vehicle);
+    sellVehicle(s, vehicle.id, 26000, localDay(), lead.id);
+    expect(lead).toMatchObject({
+      stage: "Concluído",
+      closeReason: "Venda concluída",
+      dueAt: "",
+      nextAction: "",
+    });
+    expect(vehicle).toMatchObject({
+      soldPrice: 26000,
+      status: "Vendido",
+      saleLeadId: lead.id,
+    });
+    expect(publicVehicles(s)).not.toContain(vehicle);
+    expect(s.leads.slice(1)).toEqual(others);
+    expect(() => sellVehicle(s, vehicle.id, 30000, localDay())).toThrow();
+    reverseSale(s, vehicle.id);
+    expect(lead.stage).toBe("Qualificando");
+    expect(publicVehicles(s)).toContain(vehicle);
+  });
+  it("rejeita preço, data ou vínculo inválidos sem alterar os dados", () => {
+    const s = createSeed();
+    const original = structuredClone(s);
+    const l = s.leads[0];
+    expect(() => sellVehicle(s, l.vehicleId, 0, localDay(), l.id)).toThrow();
+    expect(() => sellVehicle(s, l.vehicleId, 1, "2024-02-31", l.id)).toThrow();
+    expect(() => sellVehicle(s, "TK-001", 1, localDay(), l.id)).toThrow();
+    expect(s).toEqual(original);
+  });
+  it("exige ajuste em venda paga anterior à atualização", () => {
+    const s = createSeed();
+    const v = s.vehicles.find((v) => v.id === "TK-011")!;
+    v.ownerPaid = true;
+    const original = structuredClone(s);
+    expect(() => reverseSale(s, v.id)).toThrow();
+    expect(() =>
+      reverseSale(s, v.id, { action: "refund", operator: "Ana", reason: " " }),
+    ).toThrow();
+    expect(s).toEqual(original);
+  });
+  it.each(["retain", "refund"])(
+    "preserva o registro do pagamento após ajuste %s e revenda",
+    (action) => {
+      const s = createSeed();
+      const v = s.vehicles.find((v) => v.id === "TK-011")!;
+      settleOwner(v, v);
+      expect(() => settleOwner(v, v)).toThrow();
+      reverseSale(s, v.id, { action, operator: "Ana", reason: "Protocolo 14" });
+      sellVehicle(s, v.id, 60500, localDay());
+      expect(v.ownerPaid).toBe(action === "retain");
+      const records = v.history.flatMap((e) =>
+        e.settlement ? [e.settlement] : [],
+      );
+      expect(records).toMatchObject([
+        {
+          kind: action,
+          operator: "Ana",
+          reason: "Protocolo 14",
+          amount: 54900,
+        },
+        { kind: "payment", amount: 54900 },
+      ]);
+      if (action === "retain") expect(() => settleOwner(v, v)).toThrow();
+      else settleOwner(v, v);
+    },
+  );
 });

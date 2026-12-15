@@ -22,12 +22,23 @@ export interface Vehicle {
   owner: string;
   ownerValue: number;
   ownerPaid: boolean;
+  saleLeadId?: string;
   soldPrice: number;
   soldDate: string;
   published: boolean;
   description: string;
   notes: string;
-  history: { date: string; text: string }[];
+  history: {
+    date: string;
+    text: string;
+    settlement?: {
+      kind: "payment" | "retain" | "refund";
+      owner: string;
+      amount: number;
+      operator?: string;
+      reason?: string;
+    };
+  }[];
 }
 export interface Expense {
   id: string;

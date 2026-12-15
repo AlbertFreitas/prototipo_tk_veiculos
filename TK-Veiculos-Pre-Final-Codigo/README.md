@@ -59,7 +59,8 @@ Não há login, permissões reais, banco compartilhado ou proteção dos dados i
 ## Regras de negócio
 
 - A espera conta desde a primeira mensagem ainda sem resposta. Nova mensagem do cliente e nota interna não reiniciam essa espera.
-- Resposta exige responsável e não conclui automaticamente uma tarefa de retorno. Concluir atendimento não registra uma venda.
+- Resposta exige responsável e não conclui automaticamente uma tarefa de retorno. Ao concluir com “Venda concluída”, confirme valor e data para vender a unidade vinculada, atualizar o financeiro e retirar o anúncio em uma única gravação. Os demais motivos apenas encerram a conversa.
+- Reverter uma venda vinculada reabre o atendimento encerrado por aquela venda. Se o consignado já recebeu o acerto, registre responsável e motivo e escolha entre manter o pagamento para a revenda ou confirmar a devolução integral já recebida. Apenas a devolução libera nova obrigação. A ficha guarda o histórico dos ajustes.
 - Prioridade considera atraso de resposta, retorno vencido, falta de responsável e espera. Meta configurável em Conexões.
 - Origem (próprio/consignado), canal (varejo/repasse) e situação são separados. Um consignado pode estar em negociação.
 - Vendidos, em preparação e não publicados ficam fora da vitrine. Reservados e em negociação aparecem identificados.

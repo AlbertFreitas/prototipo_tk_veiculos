@@ -42,6 +42,13 @@ const routeFromHash = (): Route => {
   );
 };
 export function StoreProvider({ children }: { children: ReactNode }) {
+  const [saved, setSaved] = useState(() => {
+    try {
+      return localStorage.getItem(STORE_KEY);
+    } catch {
+      return null;
+    }
+  });
   const [state, setState] = useState(loadState),
     [now, setNow] = useState(Date.now()),
     [toast, setToast] = useState(""),
@@ -74,6 +81,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             Array.isArray(next.leads) &&
             Array.isArray(next.vehicles)
           ) {
+            setSaved(e.newValue);
             setState(next);
             setToast("Demonstração atualizada em outra aba.");
           }
@@ -88,14 +96,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const update = (fn: (s: State) => void) => {
     const next = structuredClone(state);
     fn(next);
+    const serialized = JSON.stringify(next);
     try {
-      localStorage.setItem(STORE_KEY, JSON.stringify(next));
+      if (localStorage.getItem(STORE_KEY) === saved) {
+        localStorage.setItem(STORE_KEY, serialized);
+        setSaved(serialized);
+        setState(next);
+        return;
+      }
     } catch {
       throw new Error(
-        "Sem espaço no navegador. Exporte seus dados ou reduza as fotos.",
+        "Não foi possível salvar no navegador. Confira o espaço e as permissões.",
       );
     }
-    setState(next);
+    throw new Error(
+      "Dados atualizados em outra aba. Confira os dados e tente novamente.",
+    );
   };
   const navigate = (r: Route, id?: string) => {
     if (id) select(id);
@@ -115,7 +131,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         notify: setToast,
         reset: () => {
           const seed = createSeed();
-          localStorage.setItem(STORE_KEY, JSON.stringify(seed));
+          const serialized = JSON.stringify(seed);
+          localStorage.setItem(STORE_KEY, serialized);
+          setSaved(serialized);
           setState(seed);
           select("");
           setToast("Demonstração restaurada.");
