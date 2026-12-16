@@ -118,14 +118,161 @@ describe("FIPE por placa", () => {
     },
   );
   it.each([404, 429])("informa erro %i sem simular preço", async (status) => {
+    vi.stubEnv("PLACAEFIPE_API_KEY", "");
     vi.stubEnv("FIPE_PLACAFIPE_TOKEN", "");
+    vi.stubEnv("FIPE_PLACAFIPE_ENABLED", "");
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status }));
     const res = response();
     await handler({ method: "GET", url: "/?plate=ABC1234" }, res);
     expect(res.statusCode).toBe(status);
-    expect(res.read().error).toContain("Placa FIPE não consultado");
+    expect(res.read().error).toContain("Placa & FIPE não consultado");
+    expect(res.read().error).toContain("Placa FIPE desativado");
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(res.read().error).toContain("modelo");
+  });
+});
+
+describe("Placa & FIPE", () => {
+  it("não apresenta respostas de exemplo da chave de teste como dados reais", async () => {
+    vi.stubEnv("PLACAEFIPE_API_KEY", "pf_test_chave-de-exemplo");
+    const fetch = vi.fn().mockResolvedValue({ ok: false, status: 404 });
+    vi.stubGlobal("fetch", fetch);
+    const res = response();
+    await handler({ method: "GET", url: "/?plate=PTZ9I21" }, res);
+    expect(res.statusCode).toBe(503);
+    expect(res.read().error).toContain("chave de teste configurada");
+    expect(res.read().error).toContain("pf_live_");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("consulta apenas a API básica e normaliza a resposta sem dados pessoais", async () => {
+    vi.stubEnv("PLACAEFIPE_API_KEY", "chave-de-teste");
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 404 })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          placa: "PTZ9I21",
+          marca: "AUDI",
+          versao: "Q3",
+          ano_modelo: 2021,
+          combustivel: "Gasolina",
+          municipio: "Dado privado",
+          identificacao: { chassi: "Dado privado" },
+          fipe: {
+            codigo: "008225-2",
+            marca: "AUDI",
+            modelo: "Q3 1.4 TFSI",
+            ano_modelo: 2021,
+            combustivel: "Gasolina",
+            valor: 161366,
+            referencia: "dezembro de 2026",
+            versoes: [],
+          },
+          consulta: { saldo_restante: 0.81, valor_cobrado: 0.09 },
+        }),
+      });
+    vi.stubGlobal("fetch", fetch);
+    const res = response();
+    await handler({ method: "GET", url: "/?plate=ptz-9i21" }, res);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch.mock.calls[1][0]).toBe(
+      "https://api.placaefipe.com.br/v1/placas/PTZ9I21?tipo=basica",
+    );
+    expect(fetch.mock.calls[1][1].headers).toEqual({
+      Authorization: "Bearer chave-de-teste",
+    });
+    expect(res.read()).toEqual([
+      {
+        provider: "Placa & FIPE",
+        brand: "AUDI",
+        model: "Q3 1.4 TFSI",
+        modelYear: 2021,
+        fuel: "Gasolina",
+        codeFipe: "008225-2",
+        referenceMonth: "dezembro de 2026",
+        price: "R$\u00a0161.366,00",
+      },
+    ]);
+    expect(JSON.stringify(res.read())).not.toMatch(
+      /privado|chassi|saldo_restante|chave-de-teste/,
+    );
+  });
+
+  it("mantém as versões possíveis para seleção manual", async () => {
+    vi.stubEnv("PLACAEFIPE_API_KEY", "chave-de-teste");
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce({ ok: false, status: 404 })
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            placa: "ABC1D23",
+            marca: "FIAT",
+            ano_modelo: 2019,
+            fipe: {
+              marca: "Fiat",
+              ano_modelo: 2019,
+              referencia: "dezembro de 2026",
+              versoes: [
+                {
+                  codigo: "001461-3",
+                  modelo: "ARGO 1.0",
+                  valor: 52310,
+                },
+                {
+                  codigo: "001462-1",
+                  modelo: "ARGO 1.3",
+                  valor: 57940,
+                },
+              ],
+            },
+          }),
+        }),
+    );
+    const res = response();
+    await handler({ method: "GET", url: "/?plate=ABC1D23" }, res);
+    expect(res.read()).toHaveLength(2);
+    expect(res.read()[1]).toMatchObject({
+      provider: "Placa & FIPE",
+      model: "ARGO 1.3",
+      codeFipe: "001462-1",
+    });
+  });
+
+  it("para no crédito insuficiente sem tentar outro serviço pago", async () => {
+    vi.stubEnv("PLACAEFIPE_API_KEY", "chave-de-teste");
+    vi.stubEnv("FIPE_PLACAFIPE_ENABLED", "true");
+    vi.stubEnv("FIPE_PLACAFIPE_TOKEN", "token-antigo");
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 404 })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 402,
+        json: async () => ({ erro: { codigo: "saldo_insuficiente" } }),
+      });
+    vi.stubGlobal("fetch", fetch);
+    const res = response();
+    await handler({ method: "GET", url: "/?plate=ABC1234" }, res);
+    expect(res.statusCode).toBe(402);
+    expect(res.read().error).toContain("Crédito gratuito esgotado");
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("ignora o legado pago quando há token, mas falta ativação explícita", async () => {
+    vi.stubEnv("PLACAEFIPE_API_KEY", "");
+    vi.stubEnv("FIPE_PLACAFIPE_TOKEN", "token-antigo");
+    vi.stubEnv("FIPE_PLACAFIPE_ENABLED", "");
+    const fetch = vi.fn().mockResolvedValue({ ok: false, status: 404 });
+    vi.stubGlobal("fetch", fetch);
+    const res = response();
+    await handler({ method: "GET", url: "/?plate=ABC1234" }, res);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(res.read().error).toContain("Placa FIPE desativado");
   });
 });
 
@@ -141,6 +288,8 @@ describe("segunda consulta pelo Placa FIPE", () => {
     mes_referencia: "dezembro de 2026",
   };
   async function lookup(primary: number, data: object) {
+    vi.stubEnv("PLACAEFIPE_API_KEY", "");
+    vi.stubEnv("FIPE_PLACAFIPE_ENABLED", "true");
     vi.stubEnv("FIPE_PLACAFIPE_TOKEN", "teste-secundario");
     const fetch = vi
       .fn()

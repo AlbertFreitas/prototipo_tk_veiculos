@@ -9,9 +9,16 @@ export default defineConfig({
       name: "fipe-local-api",
       configureServer(server) {
         const env = loadEnv(server.config.mode, server.config.envDir, "FIPE_");
+        const plateEnv = loadEnv(
+          server.config.mode,
+          server.config.envDir,
+          "PLACAEFIPE_",
+        );
         process.env.FIPE_SUBSCRIPTION_TOKEN ??=
           env.FIPE_SUBSCRIPTION_TOKEN || "";
         process.env.FIPE_PLACAFIPE_TOKEN ??= env.FIPE_PLACAFIPE_TOKEN || "";
+        process.env.FIPE_PLACAFIPE_ENABLED ??= env.FIPE_PLACAFIPE_ENABLED || "";
+        process.env.PLACAEFIPE_API_KEY ??= plateEnv.PLACAEFIPE_API_KEY || "";
         server.middlewares.use("/api/fipe", fipe);
       },
     },

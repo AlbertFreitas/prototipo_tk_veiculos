@@ -17,7 +17,7 @@ interface Option {
   name: string;
 }
 interface Result {
-  provider?: "Placa FIPE";
+  provider?: "Placa & FIPE" | "Placa FIPE";
   fuelMismatch?: boolean;
   price: string;
   brand: string;
@@ -27,6 +27,66 @@ interface Result {
   codeFipe: string;
   referenceMonth: string;
 }
+const PLATE_CACHE_KEY = "tk-fipe-plate-cache-v1";
+
+function isResult(value: unknown): value is Result {
+  if (!value || typeof value !== "object") return false;
+  const result = value as Partial<Result>;
+  return (
+    typeof result.price === "string" &&
+    typeof result.brand === "string" &&
+    typeof result.model === "string" &&
+    typeof result.modelYear === "number" &&
+    typeof result.fuel === "string" &&
+    typeof result.codeFipe === "string" &&
+    typeof result.referenceMonth === "string" &&
+    (result.provider === undefined ||
+      result.provider === "Placa & FIPE" ||
+      result.provider === "Placa FIPE")
+  );
+}
+
+function readPlateCache(plate: string): Result[] | undefined {
+  try {
+    const stored = JSON.parse(
+      localStorage.getItem(PLATE_CACHE_KEY) || "{}",
+    ) as Record<string, { date?: string; results?: unknown }>;
+    const entry = stored[plate];
+    if (
+      entry?.date === new Date().toLocaleDateString("pt-BR") &&
+      Array.isArray(entry.results) &&
+      entry.results.length > 0 &&
+      entry.results.every(isResult)
+    )
+      return entry.results;
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+function writePlateCache(plate: string, results: Result[]) {
+  try {
+    const stored = JSON.parse(
+      localStorage.getItem(PLATE_CACHE_KEY) || "{}",
+    ) as Record<string, { date?: string; results?: unknown }>;
+    const today = new Date().toLocaleDateString("pt-BR");
+    const current = Object.entries(stored).filter(
+      ([, entry]) =>
+        entry?.date === today &&
+        Array.isArray(entry.results) &&
+        entry.results.every(isResult),
+    );
+    const updated = Object.fromEntries([
+      ...current.filter(([cachedPlate]) => cachedPlate !== plate).slice(-19),
+      [plate, { date: today, results }],
+    ]);
+    localStorage.setItem(PLATE_CACHE_KEY, JSON.stringify(updated));
+  } catch {
+    return;
+  }
+}
+
 async function fetchFipe<T>(path: string, signal: AbortSignal): Promise<T> {
   const response = await fetch("/api/fipe?path=" + encodeURIComponent(path), {
     signal,
@@ -151,6 +211,7 @@ function FipeSearch({
     try {
       const key = new Date().toLocaleDateString("pt-BR") + plate;
       let options = recent.current.get(key);
+      if (!options) options = readPlateCache(plate);
       if (!options) {
         const response = await fetch("/api/fipe?plate=" + plate, {
           signal: ac.signal,
@@ -165,7 +226,9 @@ function FipeSearch({
         if (!Array.isArray(data) || !data.length) throw new Error();
         options = data;
         recent.current.set(key, options);
+        writePlateCache(plate, options);
       }
+      recent.current.set(key, options);
       setVersions(options);
       if (options.length === 1) setResult(options[0]);
     } catch {
@@ -315,27 +378,6 @@ function FipeSearch({
                   >
                     Consultar por modelo
                   </button>
-                  <a
-                    className="btn small"
-                    href="https://placafipe.com.br/"
-                    target="_blank"
-                    rel="noreferrer"
-                    onClick={() => {
-                      navigator.clipboard
-                        ?.writeText(plate)
-                        .then(() =>
-                          notify("Placa copiada. Cole no site Placa FIPE."),
-                        )
-                        .catch(() =>
-                          notify("Digite a placa no site Placa FIPE."),
-                        );
-                    }}
-                  >
-                    {navigator.clipboard
-                      ? "Copiar e abrir Placa FIPE"
-                      : "Abrir Placa FIPE"}{" "}
-                    <ExternalLink size={14} />
-                  </a>
                 </div>
               )}
             </form>
@@ -601,9 +643,11 @@ function FipeSearch({
         proposta de compra ou garantia de valor.{" "}
         <a
           href={
-            versions[0]?.provider
-              ? "https://doc.placafipe.com.br/api/getplacafipe.html"
-              : "https://fipe.api.br/docs/comece-aqui"
+            versions[0]?.provider === "Placa & FIPE"
+              ? "https://placaefipe.com.br/docs"
+              : versions[0]?.provider === "Placa FIPE"
+                ? "https://doc.placafipe.com.br/api/getplacafipe.html"
+                : "https://fipe.api.br/docs/comece-aqui"
           }
           target="_blank"
           rel="noreferrer"

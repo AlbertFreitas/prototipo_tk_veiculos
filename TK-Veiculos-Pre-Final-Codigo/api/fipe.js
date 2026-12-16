@@ -25,27 +25,45 @@ export default async function handler(req, res) {
         error: "Confira a placa. Use ABC1234 ou ABC1D23.",
       });
     const primary = await parallelum(plate);
-    const token = process.env.FIPE_PLACAFIPE_TOKEN?.trim();
     if (primary.status === 200 || primary.status === 400)
       return respond(primary.status, primary.body);
 
-    const primaryMessage = "Parallelum: " + primary.body.error;
-    if (!token)
-      return respond(primary.status, {
-        error:
-          primaryMessage +
-          " Placa FIPE não consultado: chave de API não configurada. Consulte por modelo.",
-      });
+    const messages = ["Parallelum: " + primary.body.error];
+    let status = primary.status;
+    const placaeFipeKey = process.env.PLACAEFIPE_API_KEY?.trim();
+    if (placaeFipeKey) {
+      if (placaeFipeKey.startsWith("pf_test_"))
+        return respond(503, {
+          error:
+            messages.join(" ") +
+            " Placa & FIPE não consultado: chave de teste configurada; ela retorna dados de exemplo. Use uma chave pf_live_ para consultar veículos reais. Consulte por modelo.",
+        });
+      const placaeFipe = await placaEFipe(plate, placaeFipeKey);
+      if (placaeFipe.status === 200) return respond(200, placaeFipe.body);
+      messages.push("Placa & FIPE: " + placaeFipe.body.error);
+      if (placaeFipe.status === 402)
+        return respond(402, {
+          error: messages.join(" ") + " Consulte por modelo.",
+        });
+      if (placaeFipe.status !== 404) status = placaeFipe.status;
+    } else {
+      messages.push(
+        "Placa & FIPE não consultado: chave de API não configurada.",
+      );
+    }
 
-    const secondary = await placaFipe(plate, token);
-    if (secondary.status === 200) return respond(200, secondary.body);
-    const status = secondary.status === 404 ? primary.status : secondary.status;
+    const legacyEnabled = process.env.FIPE_PLACAFIPE_ENABLED === "true";
+    const legacyToken = process.env.FIPE_PLACAFIPE_TOKEN?.trim();
+    if (legacyEnabled && legacyToken) {
+      const legacy = await placaFipe(plate, legacyToken);
+      if (legacy.status === 200) return respond(200, legacy.body);
+      messages.push("Placa FIPE: " + legacy.body.error);
+      if (legacy.status !== 404) status = legacy.status;
+    } else {
+      messages.push("Placa FIPE desativado.");
+    }
     return respond(status, {
-      error:
-        primaryMessage +
-        " Placa FIPE: " +
-        secondary.body.error +
-        " Consulte por modelo.",
+      error: messages.join(" ") + " Consulte por modelo.",
     });
   }
   const path = params.get("path") || "";
@@ -86,6 +104,92 @@ export default async function handler(req, res) {
 
 function outcome(status, body) {
   return { status, body };
+}
+
+async function placaEFipe(plate, apiKey) {
+  const signal = AbortSignal.timeout(8000);
+  try {
+    const response = await fetch(
+      "https://api.placaefipe.com.br/v1/placas/" +
+        encodeURIComponent(plate) +
+        "?tipo=basica",
+      {
+        headers: { Authorization: "Bearer " + apiKey },
+        redirect: "error",
+        signal,
+      },
+    );
+    const data = await response.json();
+    if (!response.ok) {
+      const code = data?.erro?.codigo;
+      if (response.status === 404 || code === "placa_nao_encontrada")
+        return outcome(404, { error: "Placa não encontrada." });
+      if (response.status === 402 || code === "saldo_insuficiente")
+        return outcome(402, {
+          error:
+            "Crédito gratuito esgotado. Nenhuma consulta adicional foi feita.",
+        });
+      if (response.status === 429 || code === "limite_da_chave")
+        return outcome(429, { error: "Limite da chave atingido." });
+      return outcome(503, {
+        error: "Serviço indisponível ou chave de API inválida.",
+      });
+    }
+
+    const returnedPlate = normalizePlate(data.placa);
+    const oldPlate = normalizePlate(data.placa_antiga);
+    if (returnedPlate !== plate && oldPlate !== plate)
+      throw new Error("A resposta não corresponde à placa consultada.");
+
+    const fipe = data.fipe;
+    const candidates =
+      fipe?.valor != null && fipe?.codigo
+        ? [fipe]
+        : Array.isArray(fipe?.versoes)
+          ? fipe.versoes
+          : [];
+    const year = Number(fipe?.ano_modelo ?? data.ano_modelo);
+    const results = candidates
+      .filter(
+        (item) =>
+          item?.modelo &&
+          /^\d{6}-\d$/.test(item.codigo || "") &&
+          Number.isInteger(year) &&
+          year > 0 &&
+          Number(item.valor) > 0 &&
+          Number.isFinite(Number(item.valor)),
+      )
+      .map((item) => ({
+        provider: "Placa & FIPE",
+        brand: fipe.marca || data.marca,
+        model: item.modelo || fipe.modelo || data.versao || data.modelo,
+        modelYear: year,
+        fuel:
+          fipe.combustivel || data.combustivel || "Combustível não informado",
+        codeFipe: item.codigo,
+        referenceMonth: fipe.referencia || "",
+        price: Number(item.valor).toLocaleString("pt-BR", {
+          style: "currency",
+          currency: "BRL",
+        }),
+      }))
+      .filter((item) => item.brand && item.model);
+    if (!results.length)
+      return outcome(404, { error: "Sem cotação FIPE para esta placa." });
+    return outcome(200, results);
+  } catch {
+    return outcome(503, {
+      error: signal.aborted
+        ? "Tempo de resposta esgotado."
+        : "Serviço indisponível ou resposta inválida.",
+    });
+  }
+}
+
+function normalizePlate(value) {
+  return typeof value === "string"
+    ? value.toUpperCase().replace(/[\s-]/g, "")
+    : "";
 }
 
 async function parallelum(plate) {
